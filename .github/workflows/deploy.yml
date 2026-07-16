@@ -29,7 +29,7 @@ jobs:
           go-version: "1.25"
 
       - name: Render and build
-        run: go run github.com/gofuego/fuego-systheme/cmd/fuego-systheme@v0.1.0 -site-name "Acme Parcel Dispatch AI" -base-url /demo-fuego-systheme -strict-links -output build . build
+        run: go run github.com/gofuego/fuego-systheme/cmd/fuego-systheme@v0.2.0 -site-name "Acme Parcel Dispatch AI" -base-url /demo-fuego-systheme -strict-links -output build . build
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
