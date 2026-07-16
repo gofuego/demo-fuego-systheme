@@ -1,0 +1,39 @@
+name: Deploy
+
+# Deploys the system site to GitHub Pages via the Actions flow (Pages
+# source: "GitHub Actions") — render the repo's artifacts with the
+# fuego-systheme CLI, upload the artifact, deploy. Nothing is written back
+# to the repo; no serve branch involved.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Render and build
+        run: go run github.com/gofuego/fuego-systheme/cmd/fuego-systheme@v0.1.0 -site-name "Acme Parcel Dispatch AI" -base-url /demo-fuego-systheme -strict-links -output build . build
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build
+      - id: deployment
+        uses: actions/deploy-pages@v4
