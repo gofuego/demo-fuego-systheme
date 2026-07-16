@@ -1,0 +1,29 @@
+---
+title: System context
+---
+flowchart LR
+    subgraph console[Dispatch console]
+        UI[Chat UI]
+        Panels[Reroute / reply panels]
+    end
+
+    subgraph dispatch[dispatch namespace]
+        API[dispatch-api]
+        Worker[dispatch-ingest-worker]
+    end
+
+    subgraph platform[Acme Parcel platform]
+        Tracking[Tracking API]
+        PG[(Postgres + pgvector)]
+    end
+
+    Claude[Claude API]
+    Voyage[Voyage embeddings]
+
+    UI -->|SSE| API
+    Panels --> API
+    API --> Tracking
+    API --> PG
+    API --> Claude
+    Worker --> PG
+    Worker --> Voyage

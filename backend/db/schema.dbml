@@ -1,0 +1,154 @@
+Project dispatch_ai {
+  database_type: 'PostgreSQL'
+  Note: '''
+  Dispatch AI persistence: conversations and the retrieval index.
+  Lives in the platform Postgres cluster (see platform ADR-003); the
+  embeddings column needs the pgvector extension (ADR-004 here).
+  '''
+}
+
+Enum conversation_status {
+  open
+  resolved
+  escalated [note: 'Handed to a human dispatcher; the assistant stops replying.']
+}
+
+Enum message_role {
+  user
+  assistant
+  tool
+}
+
+Enum suggestion_kind {
+  reroute
+  reply_draft
+}
+
+Enum source_status {
+  pending
+  chunked
+  embedded
+  failed
+}
+
+Table conversations {
+  id varchar [pk, note: 'conv_NNNN']
+  shipment_id varchar [note: 'Optional pin to one shipment; scopes retrieval.']
+  status conversation_status [not null, default: 'open']
+  token_budget int [not null, default: 200000, note: 'Per-conversation cap (ADR-004 budget rules).']
+  tokens_used int [not null, default: 0]
+  opened_at timestamptz [not null]
+  resolved_at timestamptz
+
+  indexes {
+    shipment_id
+    (status, opened_at) [name: 'idx_conversations_triage']
+  }
+
+  Note: 'A chat session. Escalated conversations keep history but reject new assistant turns.'
+}
+
+Table messages {
+  id bigserial [pk]
+  conversation_id varchar [not null]
+  role message_role [not null]
+  content text [not null]
+  tokens int [note: 'Model-reported usage for this turn.']
+  sent_at timestamptz [not null]
+
+  indexes {
+    (conversation_id, sent_at)
+  }
+
+  Note: 'One turn. Tool turns store the retrieval trace as JSON in content.'
+}
+
+Table suggestions {
+  id bigserial [pk]
+  message_id bigint [note: 'Set when the suggestion came from a conversation turn.']
+  kind suggestion_kind [not null]
+  payload jsonb [not null, note: 'RerouteSuggestion or ReplyDraft, as served by the API.']
+  confidence real
+  accepted bool [note: 'Null until a dispatcher or agent decides.']
+  created_at timestamptz [not null]
+
+  Note: 'Every suggestion the assistant made, kept for the eval harness (ADR-008).'
+}
+
+Table knowledge_sources {
+  id varchar [pk]
+  kind varchar [not null, note: 'runbook | policy | carrier_sla | faq']
+  uri text [not null, unique]
+  status source_status [not null, default: 'pending']
+  ingested_at timestamptz
+
+  Note: 'A document registered for retrieval.'
+}
+
+Table knowledge_chunks {
+  id bigserial [pk]
+  source_id varchar [not null]
+  seq int [not null, note: 'Chunk order within the source.']
+  content text [not null]
+  embedding "vector(1024)" [note: 'pgvector; cosine index below.']
+
+  indexes {
+    (source_id, seq) [unique]
+    embedding [type: hnsw, name: 'idx_chunks_embedding']
+  }
+
+  Note: 'The retrieval unit. Re-chunking a source replaces its rows wholesale.'
+}
+
+Table prompts {
+  key varchar [pk, note: 'e.g. reply-draft/system']
+  active_version int [not null]
+
+  Note: 'The prompt registry (ADR-007): key + pointer to the active version.'
+}
+
+Table prompt_versions {
+  id bigserial [pk]
+  prompt_key varchar [not null]
+  version int [not null]
+  body text [not null]
+  created_at timestamptz [not null]
+
+  indexes {
+    (prompt_key, version) [unique]
+  }
+}
+
+Table eval_runs {
+  id bigserial [pk]
+  prompt_key varchar [not null]
+  version int [not null]
+  suite varchar [not null, note: 'Golden-conversation suite name.']
+  score real [not null]
+  ran_at timestamptz [not null]
+
+  Note: 'Nightly eval results per prompt version (ADR-008).'
+}
+
+TableGroup conversation_state {
+  conversations
+  messages
+  suggestions
+}
+
+TableGroup retrieval_index {
+  knowledge_sources
+  knowledge_chunks
+}
+
+TableGroup prompt_registry {
+  prompts
+  prompt_versions
+  eval_runs
+}
+
+Ref: messages.conversation_id > conversations.id
+Ref: suggestions.message_id > messages.id
+Ref: knowledge_chunks.source_id > knowledge_sources.id [delete: cascade]
+Ref: prompt_versions.prompt_key > prompts.key
+Ref: eval_runs.prompt_key > prompts.key

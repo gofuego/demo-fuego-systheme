@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dispatch-config
+  namespace: dispatch
+  labels: { app: dispatch-api }
+data:
+  DISPATCH_MODEL: claude-sonnet-4-6
+  EMBEDDINGS_MODEL: voyage-3
+  RETRIEVAL_TOP_K: "8"
+  CONVERSATION_TOKEN_BUDGET: "200000"
+  SSE_HEARTBEAT_SECONDS: "15"
+  TRACKING_API_URL: http://api.acme.svc.cluster.local

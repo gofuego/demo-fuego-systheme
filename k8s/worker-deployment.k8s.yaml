@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dispatch-ingest-worker
+  namespace: dispatch
+  labels: { app: dispatch-ingest-worker, tier: ai }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dispatch-ingest-worker }
+  template:
+    metadata:
+      labels: { app: dispatch-ingest-worker, tier: ai }
+    spec:
+      serviceAccountName: dispatch-ai
+      containers:
+        - name: worker
+          image: ghcr.io/gofuego/acme-dispatch-worker:1.3.0
+          envFrom:
+            - configMapRef: { name: dispatch-config }
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: dispatch-secrets, key: database-url }
+            - name: VOYAGE_API_KEY
+              valueFrom:
+                secretKeyRef: { name: dispatch-secrets, key: voyage-api-key }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 1Gi }
